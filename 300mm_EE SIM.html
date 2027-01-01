@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>300mm Al₂O₃ End-Effector FOUP Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <style>
+    body {
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      width: 100%;
+      height: 5px;
+      background: #E2E8F0;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #2563EB;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+      cursor: pointer;
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #2563EB;
+      border: 2px solid #FFFFFF;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+      cursor: pointer;
+    }
+    .cad-grid {
+      background-image:
+        linear-gradient(to right, #F1F5F9 1px, transparent 1px),
+        linear-gradient(to bottom, #F1F5F9 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    .halo-label {
+      paint-order: stroke;
+      stroke: #FFFFFF;
+      stroke-width: 4px;
+      stroke-linejoin: round;
+    }
+    #loupe {
+      pointer-events: none;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22), 0 0 0 2px #0F172A, 0 0 0 4px #FFFFFF;
+      transition: opacity 0.12s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-center p-2.5 sm:p-5">
+
+  <div class="w-full max-w-6xl bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+
+    <!-- Minimal Header & Live KPI Bar -->
+    <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/80">
+      <div class="flex items-center gap-2">
+        <span class="w-1.5 h-4 bg-blue-600 rounded-full inline-block"></span>
+        <h1 class="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
+          300mm Al<sub>2</sub>O<sub>3</sub> End-Effector · FOUP Slot Simulator
+        </h1>
+        <span class="text-[11px] font-medium text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded tabular-nums">
+          1:1 Scale (PX_PER_MM = 1.45)
+        </span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+        <span id="hdrBlade" class="font-semibold text-slate-700 bg-white border border-slate-200 px-2 py-0.5 rounded">Blade 320×3.0</span>
+        <span id="hdrWafer" class="font-semibold text-slate-700 bg-white border border-slate-200 px-2 py-0.5 rounded">Wafer Ø300×0.80</span>
+        <span id="hdrPitch" class="font-semibold text-slate-700 bg-white border border-slate-200 px-2 py-0.5 rounded">Pitch 8.0</span>
+        <span id="hdrDefl" class="font-semibold text-slate-700 bg-white border border-slate-200 px-2 py-0.5 rounded">δ = 0.30 mm</span>
+        <span id="hdrFlat" class="font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">Flat 0.05 mm</span>
+        <span id="clearancePill" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-50 text-red-700 border border-red-200">
+          N-1 ↔ 밑면: 1.750 mm
+        </span>
+      </div>
+    </div>
+
+    <!-- Main Viewport Toolbar -->
+    <div class="px-4 py-2 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 text-slate-500 tabular-nums">
+        <span class="font-semibold text-slate-700">LEFT:</span> FOUP (N-2 ~ N+2)
+        <span class="text-slate-300">|</span>
+        <span class="font-semibold text-slate-700">RIGHT:</span> Door / Bolted Wrist Mount
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="coordReadout" class="hidden sm:inline text-[11px] text-slate-400 tabular-nums">X: — mm · Z: — mm</span>
+        <button id="loupeToggle" onclick="toggleLoupe()"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer bg-slate-900 text-white border-slate-900">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="7"/>
+            <path d="M21 21l-4.35-4.35"/>
+            <path d="M11 8v6M8 11h6"/>
+          </svg>
+          <span>10× 돋보기 ON</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Vector SVG Viewport + 10× Pure-Vector Magnifier Loupe -->
+    <div id="viewportWrap" class="cad-grid relative w-full bg-white border-b border-slate-200 overflow-hidden touch-none cursor-crosshair">
+      <svg id="simSvg" viewBox="0 0 1120 270" class="w-full h-auto block select-none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id="hatchMetal" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <line x1="0" y1="0" x2="0" y2="6" stroke="#94A3B8" stroke-width="1" opacity="0.45"/>
+          </pattern>
+          <linearGradient id="bladeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#64748B"/>
+            <stop offset="50%" stop-color="#475569"/>
+            <stop offset="100%" stop-color="#334155"/>
+          </linearGradient>
+          <marker id="arrBlue" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#2563EB"/>
+          </marker>
+          <marker id="arrSlate" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#64748B"/>
+          </marker>
+          <marker id="arrRed" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+            <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#DC2626"/>
+          </marker>
+        </defs>
+
+        <g id="sceneRoot">
+          <g id="foupGroup" transform="translate(56, 135)">
+            <g id="foupEnclosure"></g>
+            <g id="foupRibs"></g>
+            <g id="pitchDim"></g>
+            <!-- Horizontal Dashed Datum Line -->
+            <line id="datumLine" x1="0" y1="0" x2="1040" y2="0" stroke="#2563EB" stroke-width="0.65" stroke-dasharray="4 3" opacity="0.85"/>
+            <g id="wafersLayer"></g>
+            <g id="movingAssembly"></g>
+            <g id="deflectionDim"></g>
+            <g id="lowerGapDim"></g>
+          </g>
+        </g>
+      </svg>
+
+      <!-- 10× Circular Pure-Vector Magnifier Loupe -->
+      <div id="loupe" class="absolute hidden w-[196px] h-[196px] rounded-full bg-white overflow-hidden z-20">
+        <svg id="loupeSvg" viewBox="0 0 10 10" class="w-full h-full block cad-grid" xmlns="http://www.w3.org/2000/svg">
+          <use href="#sceneRoot"></use>
+          <line id="lhH" x1="0" y1="5" x2="10" y2="5" stroke="#2563EB" stroke-width="0.06" opacity="0.5"/>
+          <line id="lhV" x1="5" y1="0" x2="5" y2="10" stroke="#2563EB" stroke-width="0.06" opacity="0.5"/>
+        </svg>
+        <div class="absolute bottom-2 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-slate-900/90 text-white text-[10px] font-bold tracking-wide tabular-nums">
+          10×
+        </div>
+      </div>
+    </div>
+
+    <!-- Tip Deflection Detail Panel (Height = 270, Wafer N-1 Anchored at y = 236) -->
+    <div class="border-b border-slate-200 bg-slate-50/40">
+      <div class="px-4 py-1.5 border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div class="flex items-center gap-2 font-semibold text-slate-700">
+          <span class="w-1.5 h-3.5 bg-slate-600 rounded-full inline-block"></span>
+          <span>Tip Deflection 확대 단면 (Wafer N-1 위치 고정 · UP 동작 전체 표시)</span>
+        </div>
+        <div class="flex items-center gap-3 tabular-nums text-slate-500">
+          <span>Blade 두께 고정: <strong id="dtlBladeT" class="text-slate-700">3.000 mm</strong></span>
+          <span>Flatness: <strong id="dtlFlat" class="text-blue-700">0.050 mm</strong></span>
+          <span>실효 N-1 ↔ 밑면: <strong id="dtlGap" class="text-red-600">1.750 mm</strong></span>
+        </div>
+      </div>
+      <div class="w-full cad-grid bg-white overflow-hidden">
+        <svg id="detailSvg" viewBox="0 0 920 270" class="w-full h-auto block select-none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="detailBladeGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stop-color="#64748B"/>
+              <stop offset="50%" stop-color="#475569"/>
+              <stop offset="100%" stop-color="#334155"/>
+            </linearGradient>
+            <marker id="dtlArrRed" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#DC2626"/>
+            </marker>
+            <marker id="dtlArrBlue" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#2563EB"/>
+            </marker>
+          </defs>
+          <g id="detailLayer"></g>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Controls Row 1: Auto Play + Speed + Steps -->
+    <div class="px-4 py-3 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnPlay" onclick="togglePlay()"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition cursor-pointer">
+          <svg id="playIcon" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/>
+          </svg>
+          <span id="playLabel">Auto Play</span>
+        </button>
+
+        <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 gap-0.5 text-[11px] tabular-nums">
+          <button id="spd0.3" onclick="setSpeed(0.3)" class="px-2 py-1 rounded font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900">0.3×</button>
+          <button id="spd0.5" onclick="setSpeed(0.5)" class="px-2 py-1 rounded font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900">0.5×</button>
+          <button id="spd1" onclick="setSpeed(1)" class="px-2 py-1 rounded font-semibold transition cursor-pointer bg-white text-blue-700 shadow-xs border border-slate-200">1×</button>
+          <button id="spd1.5" onclick="setSpeed(1.5)" class="px-2 py-1 rounded font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900">1.5×</button>
+          <button id="spd2" onclick="setSpeed(2)" class="px-2 py-1 rounded font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900">2×</button>
+        </div>
+      </div>
+
+      <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 gap-0.5 text-xs">
+        <button id="step0" onclick="goStep(0)" class="px-2.5 py-1 rounded-md font-semibold transition cursor-pointer">대기</button>
+        <button id="step1" onclick="goStep(1)" class="px-2.5 py-1 rounded-md font-semibold transition cursor-pointer">진입</button>
+        <button id="step2" onclick="goStep(2)" class="px-2.5 py-1 rounded-md font-semibold transition cursor-pointer">상승·안착</button>
+        <button id="step3" onclick="goStep(3)" class="px-2.5 py-1 rounded-md font-semibold transition cursor-pointer">후퇴</button>
+      </div>
+    </div>
+
+    <!-- Controls Row 2: Deflection, Flatness & Dimension Sliders -->
+    <div class="p-4 bg-slate-50/50 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 items-end text-xs">
+      <div class="col-span-2 sm:col-span-2 lg:col-span-1 flex flex-col gap-1">
+        <div class="flex justify-between">
+          <span class="font-medium text-slate-600">Deflection δ</span>
+          <span id="valDefl" class="font-bold text-red-600 tabular-nums">0.30 mm</span>
+        </div>
+        <input id="slDefl" type="range" min="0" max="0.50" step="0.01" value="0.30">
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <span class="font-medium text-slate-600">Flatness</span>
+        <div class="flex bg-slate-200/70 p-0.5 rounded-md border border-slate-200">
+          <button id="flat02" onclick="setFlatness(0.02)" class="flex-1 py-1 rounded text-[11px] font-semibold tabular-nums cursor-pointer">0.02</button>
+          <button id="flat05" onclick="setFlatness(0.05)" class="flex-1 py-1 rounded text-[11px] font-semibold tabular-nums cursor-pointer">0.05</button>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <div class="flex justify-between">
+          <span class="font-medium text-slate-600">Blade L</span>
+          <span id="valBLen" class="font-semibold text-slate-800 tabular-nums">320</span>
+        </div>
+        <input id="slBLen" type="range" min="200" max="420" step="5" value="320">
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <div class="flex justify-between">
+          <span class="font-medium text-slate-600">Blade t</span>
+          <span id="valBThk" class="font-semibold text-slate-800 tabular-nums">3.0</span>
+        </div>
+        <input id="slBThk" type="range" min="1.5" max="5.0" step="0.1" value="3.0">
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <div class="flex justify-between">
+          <span class="font-medium text-slate-600">Wafer Ø</span>
+          <span id="valWDia" class="font-semibold text-slate-800 tabular-nums">300</span>
+        </div>
+        <input id="slWDia" type="range" min="200" max="350" step="5" value="300">
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <div class="flex justify-between">
+          <span class="font-medium text-slate-600">Wafer t</span>
+          <span id="valWThk" class="font-semibold text-slate-800 tabular-nums">0.80</span>
+        </div>
+        <input id="slWThk" type="range" min="0.4" max="1.5" step="0.05" value="0.80">
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <div class="flex justify-between">
+          <span class="font-medium text-slate-600">Slot Pitch</span>
+          <span id="valPitch" class="font-semibold text-slate-800 tabular-nums">8.0</span>
+        </div>
+        <input id="slPitch" type="range" min="5.0" max="14.0" step="0.2" value="8.0">
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Locked uniform 1:1 scale factor identically for X and Y
+    const PX_PER_MM = 1.45;
+    const U = PX_PER_MM;
+
+    // Live editable physical dimensions (mm)
+    let bladeLen = 320.0;
+    let bladeThick = 3.0;
+    let waferDia = 300.0;
+    let waferThick = 0.80;
+    let slotPitch = 8.0;
+    let flatness = 0.05;
+    let deflection = 0.30;
+
+    // Playback state
+    let stepIndex = 1; // Start inserted at Forward so pitch comparison is immediately visible
+    let speed = 1;
+    let isPlaying = false;
+    let playTimer = null;
+    let animFrame = null;
+
+    // Magnifier loupe state
+    let loupeEnabled = true;
+    const LOUPE_ZOOM = 10;
+    const LOUPE_SIZE = 196;
+
+    // Current animated coordinates (mm)
+    let bladeTipX = 12;
+    let bladeZ = -2.1;
+    let waferPicked = false;
+
+    const SVG_NS = "http://www.w3.org/2000/svg";
+    function el(tag, attrs = {}) {
+      const node = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      return node;
+    }
+
+    function getTargets() {
+      const doorX = waferDia + 20;
+      const opening = slotPitch - waferThick;
+      const gapBelow = Math.max(0.4, (opening - bladeThick) / 2);
+      const homeX = doorX + 18;
+      const fwdX = 12;
+      const approachZ = -gapBelow;
+      const liftZ = Math.min(2.2, gapBelow);
+      return [
+        { x: homeX, z: approachZ, picked: false }, // 0: 대기
+        { x: fwdX,  z: approachZ, picked: false }, // 1: 진입
+        { x: fwdX,  z: 0.0,       picked: true  }, // 2: 상승·안착
+        { x: homeX, z: liftZ,     picked: true  }  // 3: 후퇴
+      ];
+    }
+
+    function updateStepButtons() {
+      for (let i = 0; i < 4; i++) {
+        const b = document.getElementById(`step${i}`);
+        b.className = i === stepIndex
+          ? "px-2.5 py-1 rounded-md font-semibold transition cursor-pointer bg-white text-blue-700 shadow-xs border border-slate-200"
+          : "px-2.5 py-1 rounded-md font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900";
+      }
+    }
+
+    function setFlatness(val) {
+      flatness = val;
+      const b02 = document.getElementById("flat02");
+      const b05 = document.getElementById("flat05");
+      if (val === 0.02) {
+        b02.className = "flex-1 py-1 rounded text-[11px] font-semibold tabular-nums cursor-pointer bg-white text-slate-900 shadow-xs border border-slate-200";
+        b05.className = "flex-1 py-1 rounded text-[11px] font-semibold tabular-nums cursor-pointer text-slate-600";
+      } else {
+        b05.className = "flex-1 py-1 rounded text-[11px] font-semibold tabular-nums cursor-pointer bg-white text-blue-700 shadow-xs border border-slate-200";
+        b02.className = "flex-1 py-1 rounded text-[11px] font-semibold tabular-nums cursor-pointer text-slate-600";
+      }
+      render();
+    }
+
+    function setSpeed(s) {
+      speed = s;
+      [0.3, 0.5, 1, 1.5, 2].forEach((val) => {
+        const btn = document.getElementById(`spd${val}`);
+        if (!btn) return;
+        btn.className = val === s
+          ? "px-2 py-1 rounded font-semibold transition cursor-pointer bg-white text-blue-700 shadow-xs border border-slate-200"
+          : "px-2 py-1 rounded font-semibold transition cursor-pointer text-slate-600 hover:text-slate-900";
+      });
+      if (isPlaying) {
+        clearInterval(playTimer);
+        playTimer = setInterval(advanceStep, 1250 / speed);
+      }
+    }
+
+    function advanceStep() {
+      stepIndex = (stepIndex + 1) % 4;
+      updateStepButtons();
+      animateToTarget(getTargets()[stepIndex]);
+    }
+
+    function goStep(idx) {
+      stepIndex = idx;
+      updateStepButtons();
+      animateToTarget(getTargets()[idx]);
+    }
+
+    function animateToTarget(target) {
+      if (animFrame) cancelAnimationFrame(animFrame);
+      const startX = bladeTipX;
+      const startZ = bladeZ;
+      const startT = performance.now();
+      const duration = Math.max(200, 550 / speed);
+
+      if (target.picked && stepIndex === 2) waferPicked = true;
+      if (!target.picked && (stepIndex === 0 || stepIndex === 1)) waferPicked = false;
+
+      function tick(now) {
+        const p = Math.min(1, (now - startT) / duration);
+        const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        bladeTipX = startX + (target.x - startX) * ease;
+        bladeZ = startZ + (target.z - startZ) * ease;
+        render();
+        if (p < 1) {
+          animFrame = requestAnimationFrame(tick);
+        } else {
+          waferPicked = target.picked;
+          render();
+        }
+      }
+      animFrame = requestAnimationFrame(tick);
+    }
+
+    function togglePlay() {
+      isPlaying = !isPlaying;
+      const lbl = document.getElementById("playLabel");
+      const icon = document.getElementById("playIcon");
+      if (isPlaying) {
+        lbl.textContent = "Pause";
+        icon.innerHTML = `<path d="M5.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75A.75.75 0 007.25 3h-1.5zM12.75 3a.75.75 0 00-.75.75v12.5c0 .414.336.75.75.75h1.5a.75.75 0 00.75-.75V3.75a.75.75 0 00-.75-.75h-1.5z"/>`;
+        playTimer = setInterval(advanceStep, 1250 / speed);
+      } else {
+        lbl.textContent = "Auto Play";
+        icon.innerHTML = `<path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/>`;
+        clearInterval(playTimer);
+      }
+    }
+
+    function toggleLoupe() {
+      loupeEnabled = !loupeEnabled;
+      const btn = document.getElementById("loupeToggle");
+      const loupe = document.getElementById("loupe");
+      if (loupeEnabled) {
+        btn.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer bg-slate-900 text-white border-slate-900";
+        btn.querySelector("span").textContent = "10× 돋보기 ON";
+      } else {
+        btn.className = "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold border transition cursor-pointer bg-white text-slate-600 border-slate-300 hover:bg-slate-50";
+        btn.querySelector("span").textContent = "10× 돋보기 OFF";
+        loupe.classList.add("hidden");
+      }
+    }
+
+    function renderFOUP() {
+      const doorX = (waferDia + 20) * U;
+      const halfH = Math.max(40, (slotPitch * 2.8) * U);
+
+      const enc = document.getElementById("foupEnclosure");
+      enc.innerHTML = "";
+      enc.appendChild(el("rect", {
+        x: -10, y: -halfH, width: 10, height: halfH * 2,
+        fill: "#E2E8F0", stroke: "#475569", "stroke-width": 0.9
+      }));
+      enc.appendChild(el("rect", {
+        x: -10, y: -halfH, width: 10, height: halfH * 2,
+        fill: "url(#hatchMetal)"
+      }));
+      enc.appendChild(el("line", { x1: -10, y1: -halfH, x2: doorX, y2: -halfH, stroke: "#64748B", "stroke-width": 1.1 }));
+      enc.appendChild(el("line", { x1: -10, y1: halfH, x2: doorX, y2: halfH, stroke: "#64748B", "stroke-width": 1.1 }));
+      enc.appendChild(el("line", { x1: doorX, y1: -halfH, x2: doorX, y2: halfH, stroke: "#94A3B8", "stroke-width": 0.9, "stroke-dasharray": "4 3" }));
+
+      const dt = el("text", { x: doorX, y: -halfH - 6, fill: "#64748B", "font-size": 9, "text-anchor": "middle" });
+      dt.textContent = "FOUP Door";
+      enc.appendChild(dt);
+
+      // 5 stacked slot ribs (N-2, N-1, N, N+1, N+2)
+      const ribs = document.getElementById("foupRibs");
+      ribs.innerHTML = "";
+      [-2, -1, 0, 1, 2].forEach((offset) => {
+        const z = offset * slotPitch;
+        const y = -z * U;
+        const lbl = offset === 0 ? "N" : offset > 0 ? `N+${offset}` : `N${offset}`;
+        ribs.appendChild(el("rect", {
+          x: 0, y: y, width: 11 * U, height: 1.4 * U,
+          fill: "#94A3B8", stroke: "#475569", "stroke-width": 0.5
+        }));
+        ribs.appendChild(el("rect", {
+          x: (waferDia - 4) * U, y: y, width: 11 * U, height: 1.4 * U,
+          fill: "#94A3B8", "fill-opacity": 0.55, stroke: "#475569", "stroke-width": 0.5
+        }));
+        const t = el("text", {
+          x: -14, y: y + 0.5, fill: offset === 0 ? "#2563EB" : "#475569",
+          "font-size": 8.5, "font-weight": offset === 0 ? 700 : 600,
+          "text-anchor": "end", "dominant-baseline": "middle"
+        });
+        t.textContent = lbl;
+        ribs.appendChild(t);
+      });
+
+      const pd = document.getElementById("pitchDim");
+      pd.innerHTML = "";
+      pd.appendChild(el("line", {
+        x1: -32, y1: -slotPitch * U, x2: -32, y2: 0,
+        stroke: "#64748B", "stroke-width": 0.9,
+        "marker-start": "url(#arrSlate)", "marker-end": "url(#arrSlate)"
+      }));
+      const pTxt = el("text", {
+        x: -36, y: (-slotPitch * U) / 2, fill: "#334155", "font-size": 9,
+        "font-weight": 700, "text-anchor": "end", "dominant-baseline": "middle"
+      });
+      pTxt.textContent = `${slotPitch.toFixed(1)}`;
+      pd.appendChild(pTxt);
+    }
+
+    function renderDetailPanel(lowerClearance) {
+      const layer = document.getElementById("detailLayer");
+      layer.innerHTML = "";
+
+      // Detail panel scale: generous vertical zoom with Wafer N-1 anchored at y = 236
+      const D_Y_N1_TOP = 236;
+      const D_SCALE = 17.5; // 1 mm = 17.5 px inside expanded 270px viewBox
+      const xStart = 120;
+      const xEnd = 740;
+      const ctrlX = 480;
+
+      // Convert mm height above Wafer N-1 top surface to SVG Y
+      const n1TopZ = -slotPitch + waferThick;
+      const zToY = (zMm) => D_Y_N1_TOP - (zMm - n1TopZ) * D_SCALE;
+
+      // 1. Anchored Wafer N-1 (fixed at y = 236)
+      const n1H = Math.max(8, waferThick * D_SCALE);
+      layer.appendChild(el("rect", {
+        x: xStart - 40, y: D_Y_N1_TOP, width: xEnd - xStart + 100, height: n1H,
+        rx: 2, fill: "#CBD5E1", stroke: "#475569", "stroke-width": 1.4
+      }));
+      const n1Lbl = el("text", {
+        x: xStart - 30, y: D_Y_N1_TOP + n1H + 15,
+        fill: "#475569", "font-size": 11.5, "font-weight": 700
+      });
+      n1Lbl.textContent = `Wafer N-1 (고정 기준면 · 두께 ${waferThick.toFixed(2)} mm)`;
+      layer.appendChild(n1Lbl);
+
+      // 2. End-Effector Blade (ceramic slate/titanium gradient, moves vertically with bladeZ)
+      const yRootTop = zToY(bladeZ);
+      const yRootBot = zToY(bladeZ - bladeThick);
+      const yTipTop = zToY(bladeZ - deflection);
+      const yTipBot = zToY(bladeZ - bladeThick - deflection);
+
+      // Horizontal datum line (undeflected blade top)
+      layer.appendChild(el("line", {
+        x1: xStart - 30, y1: yRootTop, x2: xEnd + 50, y2: yRootTop,
+        stroke: "#2563EB", "stroke-width": 1.2, "stroke-dasharray": "6 4", opacity: 0.85
+      }));
+
+      // Blade curved path (deflection)
+      const bladeD = [
+        `M ${xEnd} ${yRootTop}`,
+        `Q ${ctrlX} ${yRootTop} ${xStart} ${yTipTop}`,
+        `L ${xStart} ${yTipBot}`,
+        `Q ${ctrlX} ${yRootBot} ${xEnd} ${yRootBot}`,
+        `Z`
+      ].join(" ");
+      layer.appendChild(el("path", {
+        d: bladeD,
+        fill: "url(#detailBladeGrad)",
+        stroke: "#0F172A",
+        "stroke-width": 1.6
+      }));
+
+      // Blade thickness label
+      const btLbl = el("text", {
+        x: xEnd - 16, y: (yRootTop + yRootBot) / 2,
+        fill: "#FFFFFF", "font-size": 11, "font-weight": 700,
+        "text-anchor": "end", "dominant-baseline": "middle"
+      });
+      btLbl.textContent = `Al₂O₃ Blade (${bladeThick.toFixed(3)} mm)`;
+      layer.appendChild(btLbl);
+
+      // 3. Target Wafer N above blade (visible in UP or carried state)
+      const waferZ = waferPicked ? bladeZ : 0;
+      const yWTipBot = zToY(waferZ - (waferPicked ? deflection : 0));
+      const yWTipTop = zToY(waferZ - (waferPicked ? deflection : 0) + waferThick);
+      const yWRootBot = zToY(waferZ);
+      const yWRootTop = zToY(waferZ + waferThick);
+
+      const waferD = [
+        `M ${xEnd - 20} ${yWRootTop}`,
+        `Q ${ctrlX} ${yWRootTop} ${xStart + 10} ${yWTipTop}`,
+        `L ${xStart + 10} ${yWTipBot}`,
+        `Q ${ctrlX} ${yWRootBot} ${xEnd - 20} ${yWRootBot}`,
+        `Z`
+      ].join(" ");
+      layer.appendChild(el("path", {
+        d: waferD,
+        fill: "#BFDBFE",
+        stroke: "#2563EB",
+        "stroke-width": 1.4
+      }));
+      const wnLbl = el("text", {
+        x: xEnd - 28, y: yWRootTop - 6,
+        fill: "#1D4ED8", "font-size": 11, "font-weight": 700, "text-anchor": "end"
+      });
+      wnLbl.textContent = `Wafer N`;
+      layer.appendChild(wnLbl);
+
+      // 4. Tip Deflection δ Arrow (+50% enlarged numeric label with crisp white halo)
+      const deflX = xStart - 16;
+      if (deflection > 0) {
+        layer.appendChild(el("line", {
+          x1: deflX, y1: yRootTop, x2: deflX, y2: yTipTop,
+          stroke: "#DC2626", "stroke-width": 1.8
+        }));
+        layer.appendChild(el("line", { x1: deflX - 6, y1: yRootTop, x2: deflX + 12, y2: yRootTop, stroke: "#2563EB", "stroke-width": 1.2 }));
+        layer.appendChild(el("line", { x1: deflX - 6, y1: yTipTop, x2: deflX + 12, y2: yTipTop, stroke: "#DC2626", "stroke-width": 1.2 }));
+      }
+      const dTxt = el("text", {
+        x: deflX - 10, y: (yRootTop + yTipTop) / 2 + 1,
+        fill: "#DC2626", "font-size": 18, "font-weight": 800,
+        "text-anchor": "end", "dominant-baseline": "middle",
+        class: "halo-label tabular-nums"
+      });
+      dTxt.textContent = `δ=${deflection.toFixed(2)}`;
+      layer.appendChild(dTxt);
+
+      // 5. Red N-1 ↔ 밑면 Clearance Dimension Arrow (+50% enlarged numeric label with white halo)
+      const gapX = xStart + 150;
+      const yGapBot = D_Y_N1_TOP;
+      const yGapTop = yTipBot;
+      const gapColor = lowerClearance <= 0 ? "#B91C1C" : "#DC2626";
+
+      layer.appendChild(el("line", {
+        x1: gapX, y1: yGapTop + 2, x2: gapX, y2: yGapBot - 2,
+        stroke: gapColor, "stroke-width": 2.2,
+        "marker-start": "url(#dtlArrRed)", "marker-end": "url(#dtlArrRed)"
+      }));
+      layer.appendChild(el("line", { x1: gapX - 12, y1: yGapTop, x2: gapX + 12, y2: yGapTop, stroke: gapColor, "stroke-width": 1.2 }));
+
+      const gTxt = el("text", {
+        x: gapX + 16, y: (yGapTop + yGapBot) / 2 + 2,
+        fill: gapColor, "font-size": 21, "font-weight": 800,
+        "dominant-baseline": "middle",
+        class: "halo-label tabular-nums"
+      });
+      gTxt.textContent = `${lowerClearance.toFixed(3)} mm`;
+      layer.appendChild(gTxt);
+
+      const gSub = el("text", {
+        x: gapX + 16, y: (yGapTop + yGapBot) / 2 + 20,
+        fill: "#64748B", "font-size": 11, "font-weight": 600,
+        class: "halo-label"
+      });
+      gSub.textContent = `N-1 ↔ 밑면 (Flat ${flatness.toFixed(2)} 포함)`;
+      layer.appendChild(gSub);
+    }
+
+    function render() {
+      // Exact worst-case bottom clearance calculation (fixed blade thickness 3.000 mm, minus deflection, minus flatness)
+      const lowerClearance = (bladeZ - bladeThick - deflection - flatness) - (-slotPitch + waferThick);
+
+      // Update header & readouts
+      document.getElementById("hdrBlade").textContent = `Blade ${bladeLen}×${bladeThick.toFixed(1)}`;
+      document.getElementById("hdrWafer").textContent = `Wafer Ø${waferDia}×${waferThick.toFixed(2)}`;
+      document.getElementById("hdrPitch").textContent = `Pitch ${slotPitch.toFixed(1)}`;
+      document.getElementById("hdrDefl").textContent = `δ = ${deflection.toFixed(2)} mm`;
+      document.getElementById("hdrFlat").textContent = `Flat ${flatness.toFixed(2)} mm`;
+
+      document.getElementById("valDefl").textContent = `${deflection.toFixed(2)} mm`;
+      document.getElementById("valBLen").textContent = `${bladeLen}`;
+      document.getElementById("valBThk").textContent = `${bladeThick.toFixed(1)}`;
+      document.getElementById("valWDia").textContent = `${waferDia}`;
+      document.getElementById("valWThk").textContent = `${waferThick.toFixed(2)}`;
+      document.getElementById("valPitch").textContent = `${slotPitch.toFixed(1)}`;
+
+      document.getElementById("dtlBladeT").textContent = `${bladeThick.toFixed(3)} mm`;
+      document.getElementById("dtlFlat").textContent = `${flatness.toFixed(3)} mm`;
+      document.getElementById("dtlGap").textContent = `${lowerClearance.toFixed(3)} mm`;
+
+      const pill = document.getElementById("clearancePill");
+      if (lowerClearance <= 0) {
+        pill.textContent = `간섭 발생: ${lowerClearance.toFixed(3)} mm`;
+        pill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-600 text-white border border-red-700";
+      } else if (lowerClearance < 1.2) {
+        pill.textContent = `N-1 ↔ 밑면: ${lowerClearance.toFixed(3)} mm`;
+        pill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200";
+      } else {
+        pill.textContent = `N-1 ↔ 밑면: ${lowerClearance.toFixed(3)} mm`;
+        pill.className = "px-2.5 py-0.5 rounded-full text-xs font-bold bg-red-50 text-red-700 border border-red-200";
+      }
+
+      renderFOUP();
+
+      // 1. Five stacked wafers (N-2, N-1, N, N+1, N+2)
+      const wLayer = document.getElementById("wafersLayer");
+      wLayer.innerHTML = "";
+      const drawWafer = (xMm, zBottomMm, isTarget, sagMm) => {
+        const xL = xMm * U;
+        const xR = (xMm + waferDia) * U;
+        const yBotR = -zBottomMm * U;
+        const yTopR = -(zBottomMm + waferThick) * U;
+        const yBotL = -(zBottomMm - sagMm) * U;
+        const yTopL = -(zBottomMm - sagMm + waferThick) * U;
+        const cx = xL + (xR - xL) * 0.45;
+        const d = [
+          `M ${xR} ${yTopR}`,
+          `Q ${cx} ${yTopR} ${xL} ${yTopL}`,
+          `L ${xL} ${yBotL}`,
+          `Q ${cx} ${yBotR} ${xR} ${yBotR}`,
+          `Z`
+        ].join(" ");
+        wLayer.appendChild(el("path", {
+          d,
+          fill: isTarget ? "#BFDBFE" : "#E2E8F0",
+          stroke: isTarget ? "#2563EB" : "#64748B",
+          "stroke-width": isTarget ? 0.65 : 0.5
+        }));
+      };
+      drawWafer(10, -2 * slotPitch, false, 0);
+      drawWafer(10, -slotPitch, false, 0);
+      drawWafer(10, slotPitch, false, 0);
+      drawWafer(10, 2 * slotPitch, false, 0);
+      const waferX = waferPicked ? bladeTipX + 2 : 10;
+      const waferZ = waferPicked ? bladeZ : 0;
+      drawWafer(waferX, waferZ, true, waferPicked ? deflection : 0);
+
+      // 2. Datum line
+      const yRootTop = -bladeZ * U;
+      const datum = document.getElementById("datumLine");
+      datum.setAttribute("y1", yRootTop);
+      datum.setAttribute("y2", yRootTop);
+
+      // 3. Moving Blade + Integrated M6-Bolted Robot Wrist Mount
+      const mLayer = document.getElementById("movingAssembly");
+      mLayer.innerHTML = "";
+      const xTip = bladeTipX * U;
+      const xRoot = (bladeTipX + bladeLen) * U;
+      const yBotRoot = -(bladeZ - bladeThick) * U;
+      const yTopTip = -(bladeZ - deflection) * U;
+      const yBotTip = -(bladeZ - bladeThick - deflection) * U;
+      const ctrlX = xTip + (xRoot - xTip) * 0.45;
+
+      const bladeD = [
+        `M ${xRoot} ${yRootTop}`,
+        `Q ${ctrlX} ${yRootTop} ${xTip} ${yTopTip}`,
+        `L ${xTip} ${yBotTip}`,
+        `Q ${ctrlX} ${yBotRoot} ${xRoot} ${yBotRoot}`,
+        `Z`
+      ].join(" ");
+      mLayer.appendChild(el("path", {
+        d: bladeD,
+        fill: "url(#bladeGrad)",
+        stroke: "#0F172A",
+        "stroke-width": 0.65
+      }));
+
+      // Wrist mount & clamp plates
+      const wmX = xRoot - 16 * U;
+      const clampH = 3.8 * U;
+      mLayer.appendChild(el("rect", {
+        x: xRoot, y: yRootTop - 6.5 * U, width: 26 * U, height: (bladeThick + 13) * U,
+        rx: 1.5, fill: "#E2E8F0", stroke: "#334155", "stroke-width": 0.85
+      }));
+      mLayer.appendChild(el("rect", {
+        x: wmX, y: yRootTop - clampH, width: 20 * U, height: clampH,
+        rx: 0.6, fill: "#CBD5E1", stroke: "#334155", "stroke-width": 0.6
+      }));
+      mLayer.appendChild(el("rect", {
+        x: wmX, y: yBotRoot, width: 20 * U, height: clampH,
+        rx: 0.6, fill: "#CBD5E1", stroke: "#334155", "stroke-width": 0.6
+      }));
+      // M6 socket head cap bolts
+      [wmX + 5 * U, wmX + 13 * U].forEach((bx) => {
+        mLayer.appendChild(el("rect", {
+          x: bx - 2.2 * U, y: yRootTop - clampH - 2.8 * U,
+          width: 4.4 * U, height: 2.8 * U, rx: 0.4, fill: "#0F172A"
+        }));
+        mLayer.appendChild(el("line", {
+          x1: bx, y1: yRootTop - clampH, x2: bx, y2: yBotRoot + clampH,
+          stroke: "#0F172A", "stroke-width": 1.25, "stroke-dasharray": "1.6 1"
+        }));
+        mLayer.appendChild(el("rect", {
+          x: bx - 1.9 * U, y: yBotRoot + clampH,
+          width: 3.8 * U, height: 1.8 * U, rx: 0.3, fill: "#334155"
+        }));
+      });
+      const wmLbl = el("text", {
+        x: xRoot + 13 * U, y: (yRootTop + yBotRoot) / 2 + 0.5,
+        fill: "#0F172A", "font-size": 7, "font-weight": 700,
+        "text-anchor": "middle", "dominant-baseline": "middle"
+      });
+      wmLbl.textContent = "WRIST";
+      mLayer.appendChild(wmLbl);
+
+      // 4. Main SVG Deflection Label (+50% enlarged with white halo)
+      const dLayer = document.getElementById("deflectionDim");
+      dLayer.innerHTML = "";
+      if (deflection > 0) {
+        const ax = xTip - 5;
+        dLayer.appendChild(el("line", { x1: ax, y1: yRootTop, x2: ax, y2: yTopTip, stroke: "#DC2626", "stroke-width": 0.9 }));
+        const dt = el("text", {
+          x: ax - 4, y: yTopTip + 2,
+          fill: "#DC2626", "font-size": 10.5, "font-weight": 800,
+          "text-anchor": "end", "dominant-baseline": "middle",
+          class: "halo-label tabular-nums"
+        });
+        dt.textContent = `δ=${deflection.toFixed(2)}`;
+        dLayer.appendChild(dt);
+      }
+
+      // 5. Main SVG Red N-1 ↔ 밑면 Dimension Line (+50% enlarged numeric label with white halo)
+      const lLayer = document.getElementById("lowerGapDim");
+      lLayer.innerHTML = "";
+      const gx = xTip + 48 * U;
+      const yN1Top = -(-slotPitch + waferThick) * U;
+      lLayer.appendChild(el("line", {
+        x1: gx, y1: yBotTip, x2: gx, y2: yN1Top,
+        stroke: "#DC2626", "stroke-width": 1.1,
+        "marker-start": "url(#arrRed)", "marker-end": "url(#arrRed)"
+      }));
+      const lTxt = el("text", {
+        x: gx + 6, y: (yBotTip + yN1Top) / 2 + 1,
+        fill: "#DC2626", "font-size": 12.5, "font-weight": 800,
+        "dominant-baseline": "middle",
+        class: "halo-label tabular-nums"
+      });
+      lTxt.textContent = `${lowerClearance.toFixed(3)} mm`;
+      lLayer.appendChild(lTxt);
+
+      // Update Bottom Detail Panel
+      renderDetailPanel(lowerClearance);
+    }
+
+    // 10× Interactive Vector Magnifier Loupe tracking
+    const wrap = document.getElementById("viewportWrap");
+    const simSvg = document.getElementById("simSvg");
+    const loupe = document.getElementById("loupe");
+    const loupeSvg = document.getElementById("loupeSvg");
+    const lhH = document.getElementById("lhH");
+    const lhV = document.getElementById("lhV");
+    const coordReadout = document.getElementById("coordReadout");
+
+    function updateLoupeAt(clientX, clientY) {
+      if (!loupeEnabled) return;
+      const rect = simSvg.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      const relX = clientX - rect.left;
+      const relY = clientY - rect.top;
+      if (relX < 0 || relY < 0 || relX > rect.width || relY > rect.height) {
+        loupe.classList.add("hidden");
+        return;
+      }
+
+      const vb = simSvg.viewBox.baseVal;
+      const svgX = (relX / rect.width) * vb.width;
+      const svgY = (relY / rect.height) * vb.height;
+
+      const mmX = (svgX - 56) / U;
+      const mmZ = (135 - svgY) / U;
+      coordReadout.textContent = `X: ${mmX.toFixed(1)} mm · Z: ${mmZ.toFixed(2)} mm`;
+
+      const zoomW = vb.width / LOUPE_ZOOM;
+      const zoomH = zoomW;
+      const vx = svgX - zoomW / 2;
+      const vy = svgY - zoomH / 2;
+
+      loupeSvg.setAttribute("viewBox", `${vx} ${vy} ${zoomW} ${zoomH}`);
+      lhH.setAttribute("x1", vx);
+      lhH.setAttribute("x2", vx + zoomW);
+      lhH.setAttribute("y1", svgY);
+      lhH.setAttribute("y2", svgY);
+      lhV.setAttribute("x1", svgX);
+      lhV.setAttribute("x2", svgX);
+      lhV.setAttribute("y1", vy);
+      lhV.setAttribute("y2", vy + zoomH);
+
+      const wrapRect = wrap.getBoundingClientRect();
+      loupe.style.left = `${clientX - wrapRect.left - LOUPE_SIZE / 2}px`;
+      loupe.style.top = `${clientY - wrapRect.top - LOUPE_SIZE / 2}px`;
+      loupe.classList.remove("hidden");
+    }
+
+    wrap.addEventListener("mousemove", (e) => updateLoupeAt(e.clientX, e.clientY));
+    wrap.addEventListener("mouseleave", () => loupe.classList.add("hidden"));
+    wrap.addEventListener("touchstart", (e) => {
+      if (e.touches[0]) updateLoupeAt(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    wrap.addEventListener("touchmove", (e) => {
+      if (e.touches[0]) updateLoupeAt(e.touches[0].clientX, e.touches[0].clientY);
+    }, { passive: true });
+    wrap.addEventListener("touchend", () => loupe.classList.add("hidden"));
+
+    // Bind sliders
+    const bindSlider = (id, setter) => {
+      document.getElementById(id).addEventListener("input", (e) => {
+        setter(parseFloat(e.target.value));
+        if (!isPlaying) {
+          const t = getTargets()[stepIndex];
+          bladeTipX = t.x;
+          bladeZ = t.z;
+          waferPicked = t.picked;
+        }
+        render();
+      });
+    };
+    bindSlider("slDefl", (v) => { deflection = v; });
+    bindSlider("slBLen", (v) => { bladeLen = v; });
+    bindSlider("slBThk", (v) => { bladeThick = v; });
+    bindSlider("slWDia", (v) => { waferDia = v; });
+    bindSlider("slWThk", (v) => { waferThick = v; });
+    bindSlider("slPitch", (v) => { slotPitch = v; });
+
+    window.onload = () => {
+      const t = getTargets()[stepIndex];
+      bladeTipX = t.x;
+      bladeZ = t.z;
+      waferPicked = t.picked;
+      setFlatness(0.05);
+      updateStepButtons();
+      render();
+    };
+  </script>
+</body>
+</html>
